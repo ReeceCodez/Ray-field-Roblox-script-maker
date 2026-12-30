@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rayfield UI Builder + Paste Lua</title>
+  <style>
+    :root { --bg: #0e1015; --panel: #161922; --card: #1d212d; --text: #eef1f6; --muted: #9aa3b2; --accent: #3b82f6; --green: #22c55e; --purple: #8b5cf6; --border: #2b3242; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); padding: 14px; }
+    .app { max-width: 960px; margin: 0 auto; display: grid; gap: 14px; }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+    h1 { margin: 0 0 10px; font-size: 20px; }
+    .section-title { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 8px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .full { grid-column: 1 / -1; }
+    input, select, textarea, button {
+      width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: #10131a; color: var(--text); font: inherit; font-size: 14px;
+    }
+    textarea { resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    button { background: var(--accent); color: #fff; border: none; font-weight: 700; cursor: pointer; }
+    button.green { background: var(--green); color: #06130b; }
+    button.purple { background: var(--purple); color: #fff; }
+    button.ghost { background: #232938; border: 1px solid var(--border); }
+    .tabs-bar { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+    .tab-btn { width: auto; padding: 7px 12px; font-size: 13px; background: #232938; }
+    .tab-btn.active { background: var(--accent); }
+    .preview-box { background: #12151d; border: 1px solid #323a4d; border-radius: 12px; padding: 12px; }
+    .rf-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #282f3f; padding-bottom: 8px; margin-bottom: 10px; }
+    .rf-title { font-weight: 800; font-size: 16px; }
+    .rf-sub { font-size: 12px; color: var(--muted); }
+    .el-list { display: grid; gap: 8px; }
+    .rf-el {
+      background: var(--card); border: 1px solid #2e3648; border-radius: 8px; padding: 10px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .rf-el-info { display: grid; gap: 2px; }
+    .rf-el-name { font-weight: 600; font-size: 14px; }
+    .rf-el-meta { font-size: 12px; color: var(--muted); }
+    .pill { background: #283042; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    pre {
+      margin: 0; background: #0a0c10; border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px; line-height: 1.45; color: #dbeafe; max-height: 400px;
+    }
+    .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--green); color: #06130b; padding: 8px 14px; border-radius: 999px; font-weight: 700; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+    .toast.show { opacity: 1; }
+    @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="panel">
+      <h1>Roblox Rayfield UI Maker</h1>
+      <div class="section-title">1. Window Settings</div>
+      <div class="grid">
+        <input id="winName" value="My Custom Hub" placeholder="Window Name" />
+        <input id="winSubtitle" value="v1.0" placeholder="Loading Subtitle" />
+        <input id="cfgFolder" value="MyHubConfig" placeholder="Config Folder Name" />
+        <select id="themeSelect">
+          <option value="Default">Theme: Default</option>
+          <option value="AmberGlow">Theme: AmberGlow</option>
+          <option value="Amethyst">Theme: Amethyst</option>
+          <option value="Bloom">Theme: Bloom</option>
+          <option value="DarkBlue">Theme: DarkBlue</option>
+          <option value="Green">Theme: Green</option>
+          <option value="Ocean">Theme: Ocean</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="section-title">2. Paste Exact Feature Code</div>
+      <form id="pasteForm" class="grid">
+        <input id="pasteName" placeholder="Feature label (e.g. Fly Script)" required />
+        <select id="pasteMode">
+          <option value="Button">Wrap in Button Callback</option>
+          <option value="Toggle">Wrap in Toggle Callback (uses Value)</option>
+          <option value="Raw">Append Raw Lua Outside Tab</option>
+        </select>
+        <textarea id="pasteCode" rows="6" class="full" placeholder="Paste exact Luau code, loadstring(game:HttpGet('...'))(), or function here..." required></textarea>
+        <button type="submit" class="purple full">Add Pasted Code to Active Tab</button>
+      </form>
+    </div>
+
+    <div class="panel">
+      <div class="section-title">3. Tabs & Elements</div>
+      <div class="grid">
+        <input id="newTabName" placeholder="New tab name (e.g. Movement, Visuals)" />
+        <button type="button" class="ghost" id="addTabBtn">+ Add Tab</button>
+      </div>
+      <div class="tabs-bar" id="tabsBar"></div>
+
+      <form id="elForm" class="grid" style="margin-top:8px;">
+        <select id="elType">
+          <option value="Button">Button</option>
+          <option value="Toggle">Toggle</option>
+          <option value="Slider">Slider</option>
+          <option value="Input">Text Input</option>
+          <option value="Dropdown">Dropdown</option>
+          <option value="Keybind">Keybind</option>
+          <option value="Section">Section Divider</option>
+        </select>
+        <input id="elName" placeholder="Element label (e.g. WalkSpeed)" required />
+        <input id="elExtra" class="full" placeholder="Options (Slider: 16,100,16 | Dropdown: Opt1,Opt2 | Keybind: F)" />
+        <button type="submit" class="full">Add Element</button>
+      </form>
+    </div>
+
+    <div class="panel">
+      <div class="section-title">4. Live Window Preview</div>
+      <div class="preview-box">
+        <div class="rf-header">
+          <div>
+            <div class="rf-title" id="prevTitle">My Custom Hub</div>
+            <div class="rf-sub" id="prevSub">Tab: Main · Theme: Default</div>
+          </div>
+          <span class="pill" id="prevCount">0 items</span>
+        </div>
+        <div class="el-list" id="elList"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+        <div class="section-title" style="margin:0;">5. Generated Luau Script</div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="green" style="width:auto; padding:8px 14px;" id="copyCodeBtn">Copy Lua</button>
+          <button type="button" class="ghost" style="width:auto; padding:8px 12px;" id="resetBtn">Reset</button>
+        </div>
+      </div>
+      <pre id="codeOut"></pre>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Done!</div>
+
+  <script>
+    const KEY = "rayfield_ui_maker_v3";
+    const $ = (id) => document.getElementById(id);
+
+    const defaultState = {
+      winName: "My Custom Hub",
+      winSubtitle: "v1.0",
+      cfgFolder: "MyHubConfig",
+      theme: "Default",
+      activeTab: 0,
+      tabs: [
+        { name: "Main", elements: [] }
+      ],
+      rawBlocks: []
+    };
+
+    let state = JSON.parse(localStorage.getItem(KEY) || "null") || structuredClone(defaultState);
+    if (!Array.isArray(state.rawBlocks)) state.rawBlocks = [];
+
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+    }
+
+    function luaStr(s) {
+      return JSON.stringify(String(s));
+    }
+
+    function slug(s, fallback) {
+      return String(s).replace(/[^a-zA-Z0-9]/g, "") || fallback;
+    }
+
+    function indentBlock(code, spaces = 6) {
+      const pad = " ".repeat(spaces);
+      return String(code).split("\n").map(line => pad + line).join("\n");
+    }
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      setTimeout(() => t.classList.remove("show"), 1300);
+    }
+
+    function save() {
+      localStorage.setItem(KEY, JSON.stringify(state));
+      render();
+    }
+
+    function buildLua() {
+      const lines = [
+        `local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()`,
+        ``,
+        `local Window = Rayfield:CreateWindow({`,
+        `   Name = ${luaStr(state.winName || "My Hub")},`,
+        `   Icon = 0,`,
+        `   LoadingTitle = ${luaStr(state.winName || "My Hub")},`,
+        `   LoadingSubtitle = ${luaStr(state.winSubtitle || "v1.0")},`,
+        `   Theme = ${luaStr(state.theme || "Default")},`,
+        `   DisableRayfieldPrompts = false,`,
+        `   DisableBuildWarnings = false,`,
+        `   ConfigurationSaving = {`,
+        `      Enabled = true,`,
+        `      FolderName = ${luaStr(state.cfgFolder || "MyHubConfig")},`,
+        `      FileName = "MainConfig"`,
+        `   }`,
+        `})`,
+        ``
+      ];
+
+      state.tabs.forEach((tab, tIdx) => {
+        const tabVar = `Tab${tIdx + 1}`;
+        lines.push(`local ${tabVar} = Window:CreateTab(${luaStr(tab.name)}, 4483362458)`);
+
+        tab.elements.forEach((el, eIdx) => {
+          const flag = `${slug(tab.name, "Tab")}_${slug(el.name, "El")}_${eIdx + 1}`;
+          if (el.type === "Section") {
+            lines.push(`${tabVar}:CreateSection(${luaStr(el.name)})`);
+          } else if (el.type === "Button") {
+            const body = el.code ? indentBlock(el.code) : `      print(${luaStr(el.name + " clicked")})`;
+            lines.push(
+              `${tabVar}:CreateButton({`,
+              `   Name = ${luaStr(el.name)},`,
+              `   Callback = function()`,
+              body,
+              `   end,`,
+              `})`
+            );
+          } else if (el.type === "Toggle") {
+            const body = el.code ? indentBlock(el.code) : `      print(${luaStr(el.name + ":")}, Value)`;
+            lines.push(
+              `${tabVar}:CreateToggle({`,
+              `   Name = ${luaStr(el.name)},`,
+              `   CurrentValue = false,`,
+              `   Flag = ${luaStr(flag)},`,
+              `   Callback = function(Value)`,
+              body,
+              `   end,`,
+              `})`
+            );
+          } else if (el.type === "Slider") {
+            const parts = (el.extra || "0,100,16").split(",").map(n => Number(n.trim()));
+            const min = Number.isFinite(parts[0]) ? parts[0] : 0;
+            const max = Number.isFinite(parts[1]) ? parts[1] : 100;
+            const cur = Number.isFinite(parts[2]) ? parts[2] : min;
+            lines.push(
+              `${tabVar}:CreateSlider({`,
+              `   Name = ${luaStr(el.name)},`,
+              `   Range = {${min}, ${max}},`,
+              `   Increment = 1,`,
+              `   Suffix = "",`,
+              `   CurrentValue = ${cur},`,
+              `   Flag = ${luaStr(flag)},`,
+              `   Callback = function(Value)`,
+              `      print(${luaStr(el.name + ":")}, Value)`,
+              `   end,`,
+              `})`
+            );
+          } else if (el.type === "Input") {
+            lines.push(
+              `${tabVar}:CreateInput({`,
+              `   Name = ${luaStr(el.name)},`,
+              `   CurrentValue = "",`,
+              `   PlaceholderText = ${luaStr(el.extra || "Type here...")},`,
+              `   RemoveTextAfterFocusLost = false,`,
+              `   Flag = ${luaStr(flag)},`,
+              `   Callback = function(Text)`,
+              `      print(${luaStr(el.name + ":")}, Text)`,
+              `   end,`,
+              `})`
+            );
+          } else if (el.type === "Dropdown") {
+            const opts = (el.extra || "Option 1,Option 2").split(",").map(s => s.trim()).filter(Boolean);
+            const list = opts.length ? opts : ["Option 1", "Option 2"];
+            lines.push(
+              `${tabVar}:CreateDropdown({`,
+              `   Name = ${luaStr(el.name)},`,
+              `   Options = {${list.map(luaStr).join(", ")}},`,
+              `   CurrentOption = {${luaStr(list[0])}},`,
+              `   MultipleOptions = false,`,
+              `   Flag = ${luaStr(flag)},`,
+              `   Callback = function(Options)`,
+              `      print(${luaStr(el.name + ":")}, Options[1])`,
+              `   end,`,
+              `})`
+            );
+          } else if (el.type === "Keybind") {
+            const key = (el.extra || "F").trim().toUpperCase() || "F";
+            lines.push(
+              `${tabVar}:CreateKeybind({`,
+              `   Name = ${luaStr(el.name)},`,
+              `   CurrentKeybind = ${luaStr(key)},`,
+              `   HoldToInteract = false,`,
+              `   Flag = ${luaStr(flag)},`,
+              `   Callback = function(Keybind)`,
+              `      print(${luaStr(el.name + " pressed")})`,
+              `   end,`,
+              `})`
+            );
+          }
+        });
+        lines.push(``);
+      });
+
+      if (state.rawBlocks.length) {
+        lines.push(`-- Pasted Raw Lua Blocks`);
+        state.rawBlocks.forEach(b => {
+          lines.push(`-- ${b.name}`);
+          lines.push(b.code);
+          lines.push(``);
+        });
+      }
+
+      return lines.join("\n");
+    }
+
+    function removeElement(idx) {
+      const tab = state.tabs[state.activeTab];
+      if (!tab) return;
+      tab.elements.splice(idx, 1);
+      save();
+    }
+
+    function removeRaw(idx) {
+      state.rawBlocks.splice(idx, 1);
+      save();
+    }
+
+    function deleteCurrentTab() {
+      if (state.tabs.length <= 1) return;
+      state.tabs.splice(state.activeTab, 1);
+      state.activeTab = Math.max(0, state.activeTab - 1);
+      save();
+    }
+
+    function render() {
+      $("winName").value = state.winName;
+      $("winSubtitle").value = state.winSubtitle;
+      $("cfgFolder").value = state.cfgFolder;
+      $("themeSelect").value = state.theme;
+
+      if (state.activeTab >= state.tabs.length) state.activeTab = 0;
+      const currentTab = state.tabs[state.activeTab];
+
+      $("tabsBar").innerHTML = state.tabs.map((t, i) => `
+        <button type="button" class="tab-btn ${i === state.activeTab ? "active" : ""}" onclick="state.activeTab=${i};render();">${esc(t.name)}</button>
+      `).join("") + (state.tabs.length > 1 ? `<button type="button" class="tab-btn" onclick="deleteCurrentTab()">Delete Tab</button>` : "");
+
+      $("prevTitle").textContent = state.winName || "My Custom Hub";
+      $("prevSub").textContent = `Tab: ${currentTab.name} · Theme: ${state.theme}`;
+      $("prevCount").textContent = `${currentTab.elements.length} items · ${state.rawBlocks.length} raw`;
+
+      const elHtml = currentTab.elements.map((el, i) => `
+        <div class="rf-el">
+          <div class="rf-el-info">
+            <div class="rf-el-name">${esc(el.name)}</div>
+            <div class="rf-el-meta">${esc(el.type)}${el.extra ? ` · ${esc(el.extra)}` : ""}${el.code ? " · Pasted Lua" : ""}</div>
+          </div>
+          <button type="button" class="ghost" style="width:auto; padding:6px 10px;" onclick="removeElement(${i})">Remove</button>
+        </div>
+      `).join("");
+
+      const rawHtml = state.rawBlocks.map((b, i) => `
+        <div class="rf-el">
+          <div class="rf-el-info">
+            <div class="rf-el-name">${esc(b.name)}</div>
+            <div class="rf-el-meta">Raw Lua Block (outside tabs)</div>
+          </div>
+          <button type="button" class="ghost" style="width:auto; padding:6px 10px;" onclick="removeRaw(${i})">Remove</button>
+        </div>
+      `).join("");
+
+      $("elList").innerHTML = (elHtml + rawHtml) || `<div class="rf-sub">No elements in this tab yet.</div>`;
+      $("codeOut").textContent = buildLua();
+    }
+
+    ["winName", "winSubtitle", "cfgFolder"].forEach((id) => {
+      $(id).addEventListener("input", (e) => {
+        state[id] = e.target.value;
+        save();
+      });
+    });
+
+    $("themeSelect").addEventListener("change", (e) => {
+      state.theme = e.target.value;
+      save();
+    });
+
+    $("pasteForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = $("pasteName").value.trim();
+      const mode = $("pasteMode").value;
+      const code = $("pasteCode").value.trim();
+      if (!code) return;
+
+      if (mode === "Raw") {
+        state.rawBlocks.push({ name, code });
+      } else {
+        state.tabs[state.activeTab].elements.push({
+          type: mode,
+          name,
+          extra: "",
+          code
+        });
+      }
+      $("pasteName").value = "";
+      $("pasteCode").value = "";
+      save();
+      showToast("Pasted code added!");
+    });
+
+    $("addTabBtn").addEventListener("click", () => {
+      const name = $("newTabName").value.trim();
+      if (!name) return;
+      state.tabs.push({ name, elements: [] });
+      state.activeTab = state.tabs.length - 1;
+      $("newTabName").value = "";
+      save();
+    });
+
+    $("elForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const tab = state.tabs[state.activeTab];
+      tab.elements.push({
+        type: $("elType").value,
+        name: $("elName").value.trim(),
+        extra: $("elExtra").value.trim(),
+        code: ""
+      });
+      $("elName").value = "";
+      $("elExtra").value = "";
+      save();
+    });
+
+    $("copyCodeBtn").addEventListener("click", () => {
+      navigator.clipboard?.writeText($("codeOut").textContent).catch(() => {});
+      showToast("Lua copied!");
+    });
+
+    $("resetBtn").addEventListener("click", () => {
+      state = structuredClone(defaultState);
+      save();
+    });
+
+    render();
+  </script>
+</body>
+</html>
